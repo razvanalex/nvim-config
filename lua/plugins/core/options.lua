@@ -189,7 +189,10 @@ vim.api.nvim_create_autocmd({ "VimLeave" }, {
 	command = "set guicursor=a:ver20",
 })
 
--- Allow OSC 52 clipboard support
+-- Clipboard. Prefer wl-clipboard: inside a terminal pane on Wayland it owns the
+-- real clipboard, while an OSC 52 write only makes the terminal host do the copy
+-- (herdr answers an OSC 52 query with a "copied to clipboard" popup and no text).
+-- OSC 52 stays as the fallback for a plain SSH or TTY session without Wayland.
 local function paste()
 	return {
 		vim.fn.split(vim.fn.getreg(""), "\n"),
@@ -197,16 +200,30 @@ local function paste()
 	}
 end
 
-vim.g.clipboard = {
-	name = "OSC 52",
-	copy = {
-		["+"] = require("vim.ui.clipboard.osc52").copy("+"),
-		["*"] = require("vim.ui.clipboard.osc52").copy("*"),
-	},
-	paste = {
-		["+"] = paste,
-		["*"] = paste,
-	},
-}
+if vim.env.WAYLAND_DISPLAY and vim.fn.executable("wl-copy") == 1 and vim.fn.executable("wl-paste") == 1 then
+	vim.g.clipboard = {
+		name = "wl-clipboard",
+		copy = {
+			["+"] = { "wl-copy" },
+			["*"] = { "wl-copy", "--primary" },
+		},
+		paste = {
+			["+"] = { "wl-paste", "--no-newline" },
+			["*"] = { "wl-paste", "--primary", "--no-newline" },
+		},
+	}
+else
+	vim.g.clipboard = {
+		name = "OSC 52",
+		copy = {
+			["+"] = require("vim.ui.clipboard.osc52").copy("+"),
+			["*"] = require("vim.ui.clipboard.osc52").copy("*"),
+		},
+		paste = {
+			["+"] = paste,
+			["*"] = paste,
+		},
+	}
+end
 
 vim.opt.clipboard:append({ "unnamed", "unnamedplus" })
