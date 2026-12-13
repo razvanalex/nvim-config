@@ -118,12 +118,12 @@ vim.opt.clipboard = "unnamedplus"
 
 -- Highlight when yanking (copying) text
 --  Try it with `yap` in normal mode
---  See `:help vim.highlight.on_yank()`
+--  See `:help vim.hl.hl_op()`
 vim.api.nvim_create_autocmd("TextYankPost", {
 	desc = "Highlight when yanking (copying) text",
 	group = vim.api.nvim_create_augroup("highlight-yank", { clear = true }),
 	callback = function()
-		vim.highlight.on_yank()
+		vim.hl.hl_op()
 	end,
 })
 
@@ -179,7 +179,7 @@ vim.api.nvim_create_user_command("Terminal", function()
 	vim.cmd.vnew()
 	vim.cmd.term()
 	vim.cmd.wincmd("J")
-	vim.api.nvim_win_set_height(0, 10)
+	vim.api.nvim_win_resize(0, -1, 10)
 end, {})
 
 -- Restore cursor shape on exit
