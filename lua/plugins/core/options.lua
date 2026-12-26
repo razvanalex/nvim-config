@@ -209,14 +209,19 @@ end
 
 local osc52 = require("vim.ui.clipboard.osc52")
 
+local function wl_copy(args)
+	return function(lns)
+		-- nvim already encodes linewise/blockwise endings in `lns` (linewise
+		-- arrives with a trailing empty element), same input osc52.copy gets.
+		vim.system(args, { stdin = table.concat(lns, "\n") }):wait()
+	end
+end
+
 local function wl_copy_and_osc52(reg)
+	local wl = wl_copy({ "wl-copy" })
 	local osc = osc52.copy(reg)
-	return function(lns, regtype)
-		local text = table.concat(lns, "\n")
-		if regtype and regtype:sub(1, 1) == "V" then
-			text = text .. "\n"
-		end
-		vim.system({ "wl-copy" }, { stdin = text }):wait()
+	return function(lns)
+		wl(lns)
 		osc(lns)
 	end
 end
@@ -225,9 +230,12 @@ if vim.env.WAYLAND_DISPLAY and vim.fn.executable("wl-copy") == 1 and vim.fn.exec
 	local in_herdr = vim.env.HERDR_ENV == "1"
 	vim.g.clipboard = {
 		name = in_herdr and "wl-clipboard+OSC52" or "wl-clipboard",
+		-- provider#clipboard uses `copy['*'] != copy['+']`, which fails with E691
+		-- when one entry is a function and the other an argv list: keep both
+		-- entries the same type (both functions under herdr).
 		copy = {
 			["+"] = in_herdr and wl_copy_and_osc52("+") or { "wl-copy" },
-			["*"] = { "wl-copy", "--primary" },
+			["*"] = in_herdr and wl_copy({ "wl-copy", "--primary" }) or { "wl-copy", "--primary" },
 		},
 		paste = {
 			["+"] = { "wl-paste", "--no-newline" },
@@ -247,5 +255,4 @@ else
 		},
 	}
 end
-
 vim.opt.clipboard:append({ "unnamed", "unnamedplus" })
