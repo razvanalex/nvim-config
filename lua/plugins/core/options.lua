@@ -213,7 +213,9 @@ local function wl_copy(args)
 	return function(lns)
 		-- nvim already encodes linewise/blockwise endings in `lns` (linewise
 		-- arrives with a trailing empty element), same input osc52.copy gets.
-		vim.system(args, { stdin = table.concat(lns, "\n") }):wait()
+		-- wl-copy forks a selection-owner child that inherits stdout/stderr;
+		-- vim.system:wait() only completes once those pipes close, so disable both.
+		vim.system(args, { stdin = table.concat(lns, "\n"), stdout = false, stderr = false }):wait()
 	end
 end
 
