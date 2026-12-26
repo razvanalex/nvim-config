@@ -193,6 +193,13 @@ vim.api.nvim_create_autocmd({ "VimLeave" }, {
 -- real clipboard, while an OSC 52 write only makes the terminal host do the copy
 -- (herdr answers an OSC 52 query with a "copied to clipboard" popup and no text).
 -- OSC 52 stays as the fallback for a plain SSH or TTY session without Wayland.
+--
+-- Inside herdr a pane keeps the server's WAYLAND_DISPLAY even when the attached
+-- client is on another machine, so wl-copy alone only reaches this workstation's
+-- clipboard. herdr forwards a pane's OSC 52 write to its foreground client, which
+-- re-emits it to the terminal hosting that client (kitty on macOS included), so
+-- write both: wl-copy for the local Wayland clipboard and OSC 52 for whichever
+-- client is attached.
 local function paste()
 	return {
 		vim.fn.split(vim.fn.getreg(""), "\n"),
@@ -200,11 +207,26 @@ local function paste()
 	}
 end
 
+local osc52 = require("vim.ui.clipboard.osc52")
+
+local function wl_copy_and_osc52(reg)
+	local osc = osc52.copy(reg)
+	return function(lns, regtype)
+		local text = table.concat(lns, "\n")
+		if regtype and regtype:sub(1, 1) == "V" then
+			text = text .. "\n"
+		end
+		vim.system({ "wl-copy" }, { stdin = text }):wait()
+		osc(lns)
+	end
+end
+
 if vim.env.WAYLAND_DISPLAY and vim.fn.executable("wl-copy") == 1 and vim.fn.executable("wl-paste") == 1 then
+	local in_herdr = vim.env.HERDR_ENV == "1"
 	vim.g.clipboard = {
-		name = "wl-clipboard",
+		name = in_herdr and "wl-clipboard+OSC52" or "wl-clipboard",
 		copy = {
-			["+"] = { "wl-copy" },
+			["+"] = in_herdr and wl_copy_and_osc52("+") or { "wl-copy" },
 			["*"] = { "wl-copy", "--primary" },
 		},
 		paste = {
@@ -216,8 +238,8 @@ else
 	vim.g.clipboard = {
 		name = "OSC 52",
 		copy = {
-			["+"] = require("vim.ui.clipboard.osc52").copy("+"),
-			["*"] = require("vim.ui.clipboard.osc52").copy("*"),
+			["+"] = osc52.copy("+"),
+			["*"] = osc52.copy("*"),
 		},
 		paste = {
 			["+"] = paste,
